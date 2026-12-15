@@ -348,7 +348,7 @@ addEventListener('keydown',e=>{if(!started||document.hidden)return;keys[e.code]=
   if(e.repeat)return;
   if(e.code==='KeyP'){e.preventDefault();descend(1);}
   if(e.code==='KeyU'){e.preventDefault();descend(-1);}
-  if(e.code==='KeyR'){e.preventDefault();descend(1-level);}
+  if(e.code==='KeyR'){e.preventDefault();resetLevel();}
 });
 addEventListener('keyup',e=>{keys[e.code]=false;});
 let locked=false;
@@ -405,7 +405,8 @@ function spawn(){const[wx,wz]=roomCenterWorld(Math.floor(RX/2),Math.floor(RZ/2))
 function descend(d){if(!started)return;const next=Math.max(1,Math.min(100,level+d));if(next===level)return;releaseInputs();level=next;const fl=document.createElement('div');fl.style.cssText='position:fixed;inset:0;background:#000;z-index:15;pointer-events:none;opacity:.92;transition:opacity .45s';document.body.appendChild(fl);build();spawn();requestAnimationFrame(()=>{fl.style.opacity='0';setTimeout(()=>fl.remove(),460);});}
 document.getElementById('descBtn').onclick=()=>descend(1);
 document.getElementById('upBtn').onclick=()=>descend(-1);
-document.getElementById('regen').onclick=()=>{if(!started)return;releaseInputs();level=1;build();spawn();};
+function resetLevel(){if(!started)return;releaseInputs();level=1;build();spawn();}
+document.getElementById('regen').onclick=resetLevel;
 document.getElementById('go').onclick=()=>{if(started)return;build();spawn();started=true;enterEl.style.display='none';last=performance.now();if(!isTouch&&canvas.requestPointerLock){try{const result=canvas.requestPointerLock();if(result&&result.catch)result.catch(()=>{});}catch(e){}}requestAnimationFrame(loop);};
 }
 </script>
