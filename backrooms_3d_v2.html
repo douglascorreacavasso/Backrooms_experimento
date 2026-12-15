@@ -340,39 +340,51 @@ function updNPC(o,dt,t){const wx=(o.tx-NX/2)*CS,wz=(o.tz-NZ/2)*CS;const dx=wx-o.
 
 /* ===== controles ===== */
 const player={x:0,z:0,yaw:0,pitch:0};const keys={};
-addEventListener('keydown',e=>{keys[e.code]=true;
+let started=false,resetTouch=()=>{};
+function releaseInputs(){for(const k of Object.keys(keys))delete keys[k];joyVec={x:0,y:0};resetTouch();}
+addEventListener('blur',releaseInputs);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInputs();});
+addEventListener('keydown',e=>{if(!started||document.hidden)return;keys[e.code]=true;
+  if(e.repeat)return;
   if(e.code==='KeyP'){e.preventDefault();descend(1);}
   if(e.code==='KeyU'){e.preventDefault();descend(-1);}
-  if(e.code==='KeyR'){e.preventDefault();level=1;build();spawn();}
+  if(e.code==='KeyR'){e.preventDefault();descend(1-level);}
 });
 addEventListener('keyup',e=>{keys[e.code]=false;});
 let locked=false;
 canvas.addEventListener('click',()=>{if(!isTouch)canvas.requestPointerLock&&canvas.requestPointerLock();});
-document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;});
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;if(!locked)releaseInputs();});
 addEventListener('mousemove',e=>{if(!locked)return;player.yaw-=e.movementX*0.0024;player.pitch=Math.max(-1.3,Math.min(1.3,player.pitch-e.movementY*0.0024));});
 
 const isTouch=('ontouchstart'in window)||navigator.maxTouchPoints>0;let joyVec={x:0,y:0};
 if(isTouch){document.getElementById('joy').style.display='block';document.getElementById('legend').style.display='none';
   const joy=document.getElementById('joy'),stick=document.getElementById('stick');let jid=null;
-  joy.addEventListener('touchstart',e=>{jid=e.changedTouches[0].identifier;e.preventDefault();},{passive:false});
+  joy.addEventListener('touchstart',e=>{if(started&&jid===null)jid=e.changedTouches[0].identifier;e.preventDefault();},{passive:false});
   joy.addEventListener('touchmove',e=>{for(const t of e.changedTouches)if(t.identifier===jid){const r=joy.getBoundingClientRect();let dx=t.clientX-r.left-60,dy=t.clientY-r.top-60;const d=Math.min(45,Math.hypot(dx,dy)),a=Math.atan2(dy,dx);dx=Math.cos(a)*d;dy=Math.sin(a)*d;stick.style.left=(35+dx)+'px';stick.style.top=(35+dy)+'px';joyVec={x:dx/45,y:dy/45};}e.preventDefault();},{passive:false});
   const end=e=>{for(const t of e.changedTouches)if(t.identifier===jid){jid=null;joyVec={x:0,y:0};stick.style.left='35px';stick.style.top='35px';}};
   joy.addEventListener('touchend',end);joy.addEventListener('touchcancel',end);
   let lid=null,lx=0,ly=0;
   canvas.addEventListener('touchstart',e=>{for(const t of e.changedTouches)if(t.clientX>innerWidth*0.45&&lid===null){lid=t.identifier;lx=t.clientX;ly=t.clientY;}},{passive:true});
   canvas.addEventListener('touchmove',e=>{for(const t of e.changedTouches)if(t.identifier===lid){player.yaw-=(t.clientX-lx)*0.005;player.pitch=Math.max(-1.3,Math.min(1.3,player.pitch-(t.clientY-ly)*0.005));lx=t.clientX;ly=t.clientY;}},{passive:true});
-  canvas.addEventListener('touchend',e=>{for(const t of e.changedTouches)if(t.identifier===lid)lid=null;});
+  const endLook=e=>{for(const t of e.changedTouches)if(t.identifier===lid)lid=null;};
+  canvas.addEventListener('touchend',endLook);canvas.addEventListener('touchcancel',endLook);
+  resetTouch=()=>{jid=null;lid=null;stick.style.left='35px';stick.style.top='35px';};
 }
 function blocked(x,z){const gx=Math.round(x/CS+NX/2),gz=Math.round(z/CS+NZ/2);if(gx<0||gz<0||gx>=NX||gz>=NZ)return true;return grid[gz][gx]===1;}
 function curZone(){const gx=Math.round(player.x/CS+NX/2),gz=Math.round(player.z/CS+NZ/2);const rx=Math.min(RX-1,Math.max(0,Math.floor(gx/STEP))),rz=Math.min(RZ-1,Math.max(0,Math.floor(gz/STEP)));return roomTheme?roomTheme[rz*RX+rx].n:'—';}
 
 /* ===== loop ===== */
+function movementInput(keys,joy){
+  let fwd=Number(!!(keys.KeyW||keys.ArrowUp))-Number(!!(keys.KeyS||keys.ArrowDown))-joy.y;
+  let str=Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))+joy.x;
+  const length=Math.hypot(fwd,str);if(length>1){fwd/=length;str/=length;}
+  return {fwd,str};
+}
 let last=performance.now(),zl='';
-function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;
+function loop(now){const dt=Math.max(0,Math.min(0.05,(now-last)/1000));last=now;
+  if(document.hidden){requestAnimationFrame(loop);return;}
   const run=(keys['ShiftLeft']||keys['ShiftRight'])?1.8:1;let fwd=0,str=0;
-  if(keys['KeyW'])fwd+=1;if(keys['KeyS'])fwd-=1;if(keys['KeyA'])str-=1;if(keys['KeyD'])str+=1;
-  if(keys['ArrowUp'])fwd+=1;if(keys['ArrowDown'])fwd-=1;if(keys['ArrowLeft'])str-=1;if(keys['ArrowRight'])str+=1;
-  if(isTouch){fwd-=joyVec.y;str+=joyVec.x;}
+  ({fwd,str}=movementInput(keys,isTouch?joyVec:{x:0,y:0}));
   const spd=4.2*run*dt,sn=Math.sin(player.yaw),cs=Math.cos(player.yaw);
   const nx=player.x+(-sn*fwd+cs*str)*spd,nz=player.z+(-cs*fwd-sn*str)*spd,rad=0.34;
   if(!blocked(nx+Math.sign(nx-player.x)*rad,player.z))player.x=nx;
@@ -390,11 +402,11 @@ addEventListener('resize',resize);resize();
 
 /* ===== spawn / nível ===== */
 function spawn(){const[wx,wz]=roomCenterWorld(Math.floor(RX/2),Math.floor(RZ/2));player.x=wx;player.z=wz;}
-function descend(d){level=Math.max(1,Math.min(100,level+d));const fl=document.createElement('div');fl.style.cssText='position:fixed;inset:0;background:#000;z-index:15;pointer-events:none;opacity:.92;transition:opacity .45s';document.body.appendChild(fl);build();spawn();requestAnimationFrame(()=>{fl.style.opacity='0';setTimeout(()=>fl.remove(),460);});}
+function descend(d){if(!started)return;const next=Math.max(1,Math.min(100,level+d));if(next===level)return;releaseInputs();level=next;const fl=document.createElement('div');fl.style.cssText='position:fixed;inset:0;background:#000;z-index:15;pointer-events:none;opacity:.92;transition:opacity .45s';document.body.appendChild(fl);build();spawn();requestAnimationFrame(()=>{fl.style.opacity='0';setTimeout(()=>fl.remove(),460);});}
 document.getElementById('descBtn').onclick=()=>descend(1);
 document.getElementById('upBtn').onclick=()=>descend(-1);
-document.getElementById('regen').onclick=()=>{level=1;build();spawn();};
-document.getElementById('go').onclick=()=>{enterEl.style.display='none';build();spawn();if(!isTouch)canvas.requestPointerLock&&canvas.requestPointerLock();requestAnimationFrame(loop);};
+document.getElementById('regen').onclick=()=>{if(!started)return;releaseInputs();level=1;build();spawn();};
+document.getElementById('go').onclick=()=>{if(started)return;build();spawn();started=true;enterEl.style.display='none';last=performance.now();if(!isTouch&&canvas.requestPointerLock){try{const result=canvas.requestPointerLock();if(result&&result.catch)result.catch(()=>{});}catch(e){}}requestAnimationFrame(loop);};
 }
 </script>
 </body>
