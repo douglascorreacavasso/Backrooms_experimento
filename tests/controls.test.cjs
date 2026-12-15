@@ -2,7 +2,7 @@ const {readFileSync}=require('node:fs');
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
-const html=readFileSync('backrooms_3d_v2.html','utf8');
+const html=readFileSync('programa/interface/backrooms_3d_v2.html','utf8');
 const source=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 new vm.Script(source); // syntax of the complete inline game
 function makeContext(){

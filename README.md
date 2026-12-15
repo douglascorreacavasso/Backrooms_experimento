@@ -2,7 +2,7 @@
 
 Idealização e desenvolvimento: Douglas Corrêa Cavasso.
 
-Jogo 3D experimental para navegador, com vinte cômodos e variações procedurais. A raiz `index.html` é a entrada oficial do portal, com acesso a `backrooms_3d_v2.html`. Abra o portal em um navegador moderno com WebGL. A dependência Three.js é carregada de CDN; conexão necessária. Controles por teclado/mouse e toque, ainda sem homologação física em celular.
+Jogo 3D experimental para navegador, com vinte cômodos e variações procedurais. A raiz `index.html` é a entrada oficial do portal, com acesso a `programa/interface/backrooms_3d_v2.html`. Abra o portal em um navegador moderno com WebGL. A dependência Three.js é carregada de CDN; conexão necessária. Controles por teclado/mouse e toque, ainda sem homologação física em celular.
 
 **Perfil: web.** Não é um aplicativo desktop nativo, portanto não exige instalador Windows. Não declarar PWA ou execução offline sem implementação e testes.
 
