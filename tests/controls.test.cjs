@@ -42,3 +42,19 @@ test('R regenerates even on first level',()=>{
   const {handlers,run,ctx}=makeContext();run('started=true');handlers.keydown(event('KeyR'));
   assert.equal(ctx.builds,1);assert.equal(ctx.spawns,1);
 });
+
+test('circle collision uses actual translated and rotated wall',()=>{
+  const ctx=vm.createContext({Math,wallColliders:[],NX:26,NZ:21,CS:3.2});
+  vm.runInContext(source.slice(source.indexOf('function circleHitsWall('),source.indexOf('function curZone(')),ctx);
+  assert.equal(vm.runInContext('circleHitsWall(3,0,.34,{x:0,z:0,hx:5,hz:1,angle:0})',ctx),true);
+  assert.equal(vm.runInContext('circleHitsWall(3,0,.34,{x:0,z:0,hx:5,hz:1,angle:Math.PI/2})',ctx),false);
+  assert.equal(vm.runInContext('circleHitsWall(1.2,1.2,.34,{x:0,z:0,hx:1,hz:1,angle:0})',ctx),true);
+  assert.equal(vm.runInContext('circleHitsWall(1.4,1.4,.34,{x:0,z:0,hx:1,hz:1,angle:0})',ctx),false);
+  assert.equal(vm.runInContext('blocked(42,0)',ctx),true);
+});
+test('substeps block tunnelling and preserve wall sliding',()=>{
+  const ctx=vm.createContext({Math,wallColliders:[],NX:26,NZ:21,CS:3.2});
+  vm.runInContext(source.slice(source.indexOf('function circleHitsWall('),source.indexOf('function curZone(')),ctx);
+  const p=vm.runInContext('wallColliders.push({x:0,z:0,hx:.1,hz:10,angle:0});let p={x:-2,z:0};slidePlayer(p,4,2,blocked);p',ctx);
+  assert.ok(p.x<=-.44);assert.ok(Math.abs(p.z-2)<1e-9);
+});
