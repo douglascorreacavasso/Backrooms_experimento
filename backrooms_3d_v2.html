@@ -83,7 +83,7 @@ const camera=new TH.PerspectiveCamera(72,innerWidth/innerHeight,0.05,260);
 const RX=5,RZ=4,RW=4,STEP=RW+1;          // RW células de interior por cômodo
 const NX=RX*STEP+1, NZ=RZ*STEP+1;        // 26 x 21 células
 const CS=3.2, WH=3.0, EYE=1.6, HALF=RW*CS/2; // HALF = meia-largura interna do cômodo
-let level=1, grid, roomTheme, objs=[], npcs=[], lights={}, floorCeil=null;
+let level=1, grid, roomTheme, objs=[], npcs=[], lights={}, floorCeil=null, wallColliders=[];
 
 /* ===== helpers de malha ===== */
 const lamb=c=>new TH.MeshLambertMaterial({color:c});
@@ -242,7 +242,7 @@ function roomCenterWorld(rx,rz){const cx=rx*STEP+1+(RW-1)/2,cz=rz*STEP+1+(RW-1)/
 
 function build(){
   objs.forEach(m=>scene.remove(m)); npcs.forEach(o=>scene.remove(o.grp));
-  objs=[]; npcs=[];
+  objs=[]; npcs=[]; wallColliders=[];
   const R=rng(level*7919+101);
   const dist=Math.max(0,level-1);                  // distorção do copista (0 no nível 1)
   const jit=Math.min(0.7,dist*0.03);
@@ -297,6 +297,7 @@ function build(){
     m.scale.set(w*(1+(R()-0.5)*jit*0.2), WH*(1+(R()-0.5)*jit*0.3), d*(1+(R()-0.5)*jit*0.2));
     m.position.set((mx-NX/2+0.5)*CS+(R()-0.5)*jit*CS, WH/2+(R()-0.5)*jit, (mz-NZ/2+0.5)*CS+(R()-0.5)*jit*CS);
     m.rotation.y=(R()-0.5)*jit*0.4;
+    wallColliders.push({x:m.position.x,z:m.position.z,hx:m.scale.x/2,hz:m.scale.z/2,angle:m.rotation.y});
     scene.add(m);objs.push(m);
   });
 
@@ -370,7 +371,25 @@ if(isTouch){document.getElementById('joy').style.display='block';document.getEle
   canvas.addEventListener('touchend',endLook);canvas.addEventListener('touchcancel',endLook);
   resetTouch=()=>{jid=null;lid=null;stick.style.left='35px';stick.style.top='35px';};
 }
-function blocked(x,z){const gx=Math.round(x/CS+NX/2),gz=Math.round(z/CS+NZ/2);if(gx<0||gz<0||gx>=NX||gz>=NZ)return true;return grid[gz][gx]===1;}
+function circleHitsWall(x,z,r,w){
+  const dx=x-w.x,dz=z-w.z,c=Math.cos(w.angle),s=Math.sin(w.angle);
+  const lx=c*dx-s*dz,lz=s*dx+c*dz;
+  const ex=Math.max(0,Math.abs(lx)-w.hx),ez=Math.max(0,Math.abs(lz)-w.hz);
+  return ex*ex+ez*ez<r*r;
+}
+function blocked(x,z,r=0.34){
+  if(x-r < -NX*CS/2 || x+r > NX*CS/2 || z-r < -NZ*CS/2 || z+r > NZ*CS/2)return true;
+  return wallColliders.some(w=>circleHitsWall(x,z,r,w));
+}
+function slidePlayer(p,dx,dz,collides,r=0.34){
+  // Bounded substeps prevent tunnelling and keep sliding along corners.
+  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/(r/2)));
+  for(let i=0;i<steps;i++){
+    const nx=p.x+dx/steps,nz=p.z+dz/steps;
+    if(!collides(nx,p.z,r))p.x=nx;
+    if(!collides(p.x,nz,r))p.z=nz;
+  }
+}
 function curZone(){const gx=Math.round(player.x/CS+NX/2),gz=Math.round(player.z/CS+NZ/2);const rx=Math.min(RX-1,Math.max(0,Math.floor(gx/STEP))),rz=Math.min(RZ-1,Math.max(0,Math.floor(gz/STEP)));return roomTheme?roomTheme[rz*RX+rx].n:'—';}
 
 /* ===== loop ===== */
@@ -386,9 +405,7 @@ function loop(now){const dt=Math.max(0,Math.min(0.05,(now-last)/1000));last=now;
   const run=(keys['ShiftLeft']||keys['ShiftRight'])?1.8:1;let fwd=0,str=0;
   ({fwd,str}=movementInput(keys,isTouch?joyVec:{x:0,y:0}));
   const spd=4.2*run*dt,sn=Math.sin(player.yaw),cs=Math.cos(player.yaw);
-  const nx=player.x+(-sn*fwd+cs*str)*spd,nz=player.z+(-cs*fwd-sn*str)*spd,rad=0.34;
-  if(!blocked(nx+Math.sign(nx-player.x)*rad,player.z))player.x=nx;
-  if(!blocked(player.x,nz+Math.sign(nz-player.z)*rad))player.z=nz;
+  slidePlayer(player,(-sn*fwd+cs*str)*spd,(-cs*fwd-sn*str)*spd,blocked);
   const moving=Math.abs(fwd)+Math.abs(str)>0.1,bob=moving?Math.sin(now*0.012)*0.04:0;
   camera.position.set(player.x,EYE+bob,player.z);camera.rotation.set(player.pitch,player.yaw,0,'YXZ');
   const fl=(Math.random()<0.035)?0.5:(0.93+Math.sin(now*0.02)*0.05),base=Math.max(0.3,1-(level-1)*0.011);
